@@ -1,61 +1,55 @@
 package gitutils
 
 import (
+	"errors"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
 
-// CheckIfGitRepo checks if the given path is within a Git repository
+// CheckIfGitRepo checks whether path is inside a Git working tree and returns
+// the repository's top-level root directory when found.
 func CheckIfGitRepo(path string) (bool, string) {
-	maxDepth := 100 // Maximum directory depth to prevent potential infinite loops
-
-	originalPath := path
-	for depth := 0; depth < maxDepth; depth++ {
-		// Using 'git rev-parse --is-inside-work-tree' to check if inside a git repository
-		cmd := exec.Command("git", "rev-parse", "--is-inside-work-tree")
-		cmd.Dir = path
-		if err := cmd.Run(); err == nil {
-			return true, path // Found a Git repository
-		}
-
-		if path == "/" || path == "." {
-			break // Reached the root without finding a Git repo
-		}
-
-		// Move to the parent directory
-		path = filepath.Dir(path)
+	cmd := exec.Command("git", "rev-parse", "--show-toplevel")
+	cmd.Dir = path
+	out, err := cmd.Output()
+	if err != nil {
+		return false, path
 	}
 
-	return false, originalPath // Not a Git repository
+	repoRoot := strings.TrimSpace(string(out))
+	if repoRoot == "" {
+		return false, path
+	}
+	return true, filepath.Clean(repoRoot)
 }
 
-// IsGitInstalled checks if Git is installed and available in the system
+// IsGitInstalled checks if Git is installed and available on PATH.
 func IsGitInstalled() bool {
-	cmd := exec.Command("git", "--version")
-	if err := cmd.Run(); err != nil {
-		return false
-	}
-	return true
+	return exec.Command("git", "--version").Run() == nil
 }
 
-// IsPathIgnored checks if the given path is ignored by Git
-func IsPathIgnored(path string) (bool, error) {
-	// Check if the path is in a Git repository and find the repository root
-	isInGitRepo, repoPath := CheckIfGitRepo(path)
-	if !isInGitRepo {
-		return false, nil
-	}
-
-	// Resolve the path relative to the repository root
-	relPath, err := filepath.Rel(repoPath, path)
+// IsPathIgnored reports whether path is ignored by Git relative to repoRoot.
+func IsPathIgnored(repoRoot, path string) (bool, error) {
+	relPath, err := filepath.Rel(repoRoot, path)
 	if err != nil {
 		return false, err
 	}
+	relPath = filepath.ToSlash(relPath)
+	if relPath == "." || relPath == "" {
+		return false, nil
+	}
 
-	// Run the check-ignore command
-	cmd := exec.Command("git", "check-ignore", "-q", relPath)
-	cmd.Dir = repoPath // Set the working directory to the repository root
+	cmd := exec.Command("git", "check-ignore", "-q", "--", relPath)
+	cmd.Dir = repoRoot
 	err = cmd.Run()
+	if err == nil {
+		return true, nil
+	}
 
-	return err == nil, nil // if err is nil, the command executed successfully, indicating the path is ignored
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+		return false, nil
+	}
+	return false, err
 }

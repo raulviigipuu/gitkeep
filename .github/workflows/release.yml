@@ -9,8 +9,26 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    name: Vet and Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test -v ./...
+
   build:
     name: Build and Upload Binaries
+    needs: test
     runs-on: ubuntu-latest
 
     strategy:
@@ -25,7 +43,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.24.3"
+          go-version-file: go.mod
 
       - name: Build binary and create zip
         env:
@@ -33,23 +51,20 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
         run: |
           mkdir -p dist
-          
-          # Determine file name based on OS
+
           BIN_NAME="gitkeep"
           if [ "$GOOS" = "windows" ]; then
             BIN_NAME="gitkeep.exe"
           fi
 
-          # Build binary with version
-          go build -ldflags "-X main.Version=${{ github.ref_name }}" \
+          go build -ldflags "-s -w -X main.Version=${{ github.ref_name }}" \
             -o "$BIN_NAME" ./cmd/gitkeep
 
-          # Zip it
           ZIP_NAME="gitkeep-${GOOS}-${GOARCH}.zip"
           zip -j "dist/$ZIP_NAME" "$BIN_NAME"
 
       - name: Upload release asset
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           files: dist/*.zip
         env:

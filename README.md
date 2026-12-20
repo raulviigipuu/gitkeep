@@ -1,46 +1,40 @@
 # gitkeep
-CLI utility to add and remove .gitkeep files to directories.
 
-## build
+A small Go CLI utility that adds `.gitkeep` files to empty directories inside a Git repository and removes stale `.gitkeep` files from non-empty directories, while skipping `.git/` and Git-ignored paths.
 
-    go build -o gitkeep ./cmd/gitkeep
+## Build & Install
 
-## run
+```sh
+go build -o gitkeep ./cmd/gitkeep
+```
 
-    go run ./cmd/gitkeep/main.go /path/to/directory
-    
-    gitkeep /path/to/directory (default ".")
+Or install to `GOBIN`:
 
-    gitkeep -v
+```sh
+go install ./cmd/gitkeep
+```
 
+## Usage
 
-## maintenance
+```sh
+gitkeep [options] [path]
+```
 
-    go mod edit -go=1.23
+Examples:
 
-Or manually change this line in go.mod:
+```sh
+gitkeep
+gitkeep ./path/to/dir
+gitkeep -v
+gitkeep -h
+```
 
-    go 1.23
+## Testing
 
-### upgrade dependencies
+```sh
+go test -v ./...
+```
 
-Update all the modules to their latest versions:
+## License
 
-    go get -u ./...
-
-Or to upgrade only direct dependencies:
-
-    go get -u
-
-Then clean up unused or redundant entries:
-
-    go mod tidy
-
-    go clean -modcache
-
-## install
-
-Assuming **GOPATH** and **GOBIN** is set.
-
-    go install ./cmd/gitkeep
-
+MIT License — see [LICENSE](LICENSE) for details.

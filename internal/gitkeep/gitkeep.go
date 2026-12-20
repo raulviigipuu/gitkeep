@@ -10,17 +10,24 @@ import (
 	"github.com/raulviigipuu/gitkeep/internal/logx"
 )
 
-func ManageGitkeepFiles(repoPath string) error {
-	absRepoPath, err := filepath.Abs(repoPath)
+// ManageGitkeepFiles ensures empty non-ignored directories under targetPath
+// contain a .gitkeep file and removes .gitkeep from non-empty directories.
+func ManageGitkeepFiles(targetPath string) error {
+	absTarget, err := filepath.Abs(targetPath)
 	if err != nil {
 		return err
 	}
 
-	return checkAndManageDirectory(absRepoPath, absRepoPath)
+	isRepo, repoRoot := gitutils.CheckIfGitRepo(absTarget)
+	if !isRepo {
+		return fmt.Errorf("path %s is not inside a Git repository", absTarget)
+	}
+
+	return checkAndManageDirectory(absTarget, repoRoot)
 }
 
 func checkAndManageDirectory(currentPath, repoRoot string) error {
-	// Normalize and skip .git folder (Windows-safe)
+	// Skip the .git metadata directory on all platforms.
 	relPath, err := filepath.Rel(repoRoot, currentPath)
 	if err != nil {
 		return err
@@ -28,19 +35,18 @@ func checkAndManageDirectory(currentPath, repoRoot string) error {
 	relPath = filepath.ToSlash(relPath)
 	lowerPath := strings.ToLower(relPath)
 	if lowerPath == ".git" || strings.HasPrefix(lowerPath, ".git/") {
-		return nil // skip .git dir
+		return nil
 	}
 
-	// Check if ignored by Git
-	isIgnored, err := gitutils.IsPathIgnored(currentPath)
+	// Skip Git-ignored directories.
+	isIgnored, err := gitutils.IsPathIgnored(repoRoot, currentPath)
 	if err != nil {
 		return err
 	}
 	if isIgnored {
-		return nil // skip ignored dirs
+		return nil
 	}
 
-	// Read dir entries
 	entries, err := os.ReadDir(currentPath)
 	if err != nil {
 		return err
@@ -48,7 +54,8 @@ func checkAndManageDirectory(currentPath, repoRoot string) error {
 
 	isEmpty := true
 	for _, entry := range entries {
-		if entry.Name() == ".gitkeep" || strings.ToLower(entry.Name()) == "thumbs.db" {
+		name := entry.Name()
+		if name == ".gitkeep" || strings.ToLower(name) == "thumbs.db" {
 			continue
 		}
 		isEmpty = false
@@ -57,16 +64,13 @@ func checkAndManageDirectory(currentPath, repoRoot string) error {
 
 	gitkeepPath := filepath.Join(currentPath, ".gitkeep")
 	if isEmpty {
-		// Add .gitkeep if not exists
 		if _, err := os.Stat(gitkeepPath); os.IsNotExist(err) {
-			err := os.WriteFile(gitkeepPath, nil, 0644)
-			if err != nil {
+			if err := os.WriteFile(gitkeepPath, nil, 0o644); err != nil {
 				return err
 			}
 			logx.Info(fmt.Sprintf("✨ Created .gitkeep in: %s", currentPath))
 		}
 	} else {
-		// Remove if exists
 		if _, err := os.Stat(gitkeepPath); err == nil {
 			if err := os.Remove(gitkeepPath); err != nil {
 				return err
@@ -75,7 +79,6 @@ func checkAndManageDirectory(currentPath, repoRoot string) error {
 		}
 	}
 
-	// Recurse into subdirectories
 	for _, entry := range entries {
 		if entry.IsDir() {
 			if err := checkAndManageDirectory(filepath.Join(currentPath, entry.Name()), repoRoot); err != nil {

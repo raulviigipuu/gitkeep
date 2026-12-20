@@ -4,63 +4,66 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
+	"runtime/debug"
 
 	"github.com/raulviigipuu/gitkeep/internal/gitkeep"
 	"github.com/raulviigipuu/gitkeep/internal/gitutils"
 	"github.com/raulviigipuu/gitkeep/internal/logx"
 )
 
-var Version = "dev" // Will be overridden at build time using -ldflags
+// Version can be overridden at build time via -ldflags.
+var Version string
+
+func buildVersion() string {
+	if Version != "" {
+		return Version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "dev"
+}
 
 func main() {
-
 	logx.Init(nil)
 
-	// Define flags
 	versionFlag := flag.Bool("v", false, "Show version and exit")
 	helpFlag := flag.Bool("h", false, "Show help and exit")
 	flag.Parse()
 
-	// Handle -h
 	if *helpFlag {
 		printHelp()
 		return
 	}
 
-	// Handle -v flag
 	if *versionFlag {
-		fmt.Println("gitkeep", Version)
+		fmt.Println("gitkeep", buildVersion())
 		return
 	}
 
-	// Remaining args (optional path argument)
 	args := flag.Args()
 	path := "."
 	if len(args) > 0 {
 		path = args[0]
 	}
 
-	// Check if Git is installed
 	if !gitutils.IsGitInstalled() {
 		logx.Fatal("😕 Git is not installed. Please install Git and try again.")
 	}
 
-	// Resolve absolute path
 	absPath, err := filepath.Abs(path)
 	if err != nil {
 		logx.Fatal(fmt.Sprintf("🚫 Error resolving absolute path: %s", err))
 	}
 
-	// Ensure the path is inside a Git repository
-	isInGitRepo, repoPath := gitutils.CheckIfGitRepo(absPath)
+	isInGitRepo, _ := gitutils.CheckIfGitRepo(absPath)
 	if !isInGitRepo {
 		logx.Fatal(fmt.Sprintf("🔍 The path %s is not within a Git repository.", absPath))
 	}
 
-	logx.Info(fmt.Sprintf("🚀 Managing .gitkeep files in directory: %s", repoPath))
+	logx.Info(fmt.Sprintf("🚀 Managing .gitkeep files in directory: %s", absPath))
 
-	// Run core logic
-	if err := gitkeep.ManageGitkeepFiles(repoPath); err != nil {
+	if err := gitkeep.ManageGitkeepFiles(absPath); err != nil {
 		logx.Fatal(fmt.Sprintf("❌ Error managing .gitkeep files: %s", err))
 	}
 
